@@ -62,8 +62,10 @@ export function Rules() {
           <p className="mb-3 text-xs text-ink-3">Labelled <Reason>echo</Reason>.</p>
           <p>
             An IP opens a page with no referrer and no originating site less than {ECHO_SECONDS} seconds after a
-            different, unflagged IP opened the same page. Link-checking security tools replay a person&apos;s visit
-            this way from another machine. The person who clicked first keeps counting.
+            different, unflagged IP opened the same page, then does nothing a person does: no click, no PDF
+            download, no link followed inside the site. Link-checking security tools replay a person&apos;s visit
+            this way from another machine. The person who clicked first keeps counting, and so does anyone who
+            opens a shared link at the same moment and reads it.
           </p>
         </div>
       </div>

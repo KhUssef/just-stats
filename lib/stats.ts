@@ -15,8 +15,11 @@ import { parseAgent, type Agent } from "@/lib/ua";
 //   2. its IP is in a data-centre network (lib/iprules.ts) -> "ip:<network>";
 //   3. its IP is an echo: it opened a page with no referrer and no
 //      originating site less than ECHO_SECONDS after a different, unflagged
-//      IP opened the same page -> "echo". Link-checking security tools do
-//      this, replaying a person's visit from another machine.
+//      IP opened the same page, and then did nothing a person does: no
+//      click, no PDF download, no link followed inside the site -> "echo".
+//      Link-checking security tools do this, replaying a person's visit
+//      from another machine. Two people opening a shared link together
+//      both engage with the page, so neither is flagged.
 // Rules 2 and 3 are applied here at read time: the dashboard never writes.
 
 const TZ = process.env.STATS_TZ ?? "Africa/Tunis";
@@ -47,7 +50,14 @@ export async function flags(f: Filters): Promise<Flags> {
           and exists (
             select 1 from hits o
              where o.path = h.path and o.ip is distinct from h.ip and not o.is_bot
-               and o.ts < h.ts and o.ts >= h.ts - make_interval(secs => $3))`,
+               and o.ts < h.ts and o.ts >= h.ts - make_interval(secs => $3))
+          and not exists (
+            select 1 from events e
+             where e.ip = h.ip and e.type = 'click' and e.ts >= $1 and e.ts < $2)
+          and not exists (
+            select 1 from hits g
+             where g.ip = h.ip and g.ts >= $1 and g.ts < $2
+               and (g.path = '/resume/cv.pdf' or (g.sf_mode = 'navigate' and g.sf_site = 'same-origin')))`,
       [f.prevStart, f.end, ECHO_SECONDS],
     ),
   ]);
@@ -312,7 +322,9 @@ export interface Visit {
   clicks: number;
 }
 
-// Hits from one IP with no gap longer than 30 minutes form one visit.
+// Hits from one IP with no gap longer than 30 minutes form one visit. Only
+// pages actually opened count: background loads a page makes of itself
+// (Sec-Fetch-Mode "cors", such as preloading the pages it links to) are left out.
 export async function visits(f: Filters, fl: Flags, limit = 50): Promise<Visit[]> {
   const rows = await query<{
     ip: string | null;
@@ -335,7 +347,7 @@ export async function visits(f: Filters, fl: Flags, limit = 50): Promise<Visit[]
               case when ts - lag(ts) over (partition by ip order by ts) <= interval '30 minutes'
                    then 0 else 1 end as fresh
          from src
-        where ${traffic(f)}
+        where (sf_mode is null or sf_mode = 'navigate') and ${traffic(f)}
      ),
      n as (select *, sum(fresh) over (partition by ip order by ts) as visit from h),
      v as (
