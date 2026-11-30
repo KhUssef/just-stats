@@ -320,6 +320,11 @@ export interface Visit {
   botHits: number;
   reasons: string[];
   clicks: number;
+  // "view" events the portfolio's tracker script sent: the page's scripts ran.
+  scriptViews: number;
+  // Background loads the page made of itself, such as preloading linked pages.
+  // Only a browser that runs the page's scripts makes them.
+  background: number;
 }
 
 // Hits from one IP with no gap longer than 30 minutes form one visit. Only
@@ -340,6 +345,8 @@ export async function visits(f: Filters, fl: Flags, limit = 50): Promise<Visit[]
     bot_hits: number;
     reasons: string[];
     clicks: number;
+    script_views: number;
+    background: number;
   }>(
     `with ${source("hits", f)},
      h as (
@@ -370,7 +377,13 @@ export async function visits(f: Filters, fl: Flags, limit = 50): Promise<Visit[]
             (extract(epoch from v.ended) * 1000)::float8 as ended_ms,
             (select count(*)::int from events e
               where e.ip = v.ip and e.type = 'click'
-                and e.ts between v.started and v.ended + interval '30 minutes') as clicks
+                and e.ts between v.started and v.ended + interval '30 minutes') as clicks,
+            (select count(*)::int from events e
+              where e.ip = v.ip and e.type = 'view'
+                and e.ts between v.started - interval '1 minute' and v.ended + interval '30 minutes') as script_views,
+            (select count(*)::int from src s
+              where s.ip = v.ip and s.sf_mode is not null and s.sf_mode <> 'navigate'
+                and s.ts between v.started and v.ended + interval '30 minutes') as background
        from v
       order by v.started desc
       limit ${limit}`,
@@ -390,5 +403,7 @@ export async function visits(f: Filters, fl: Flags, limit = 50): Promise<Visit[]
     botHits: r.bot_hits,
     reasons: r.reasons,
     clicks: r.clicks,
+    scriptViews: r.script_views,
+    background: r.background,
   }));
 }

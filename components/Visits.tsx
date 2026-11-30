@@ -56,6 +56,12 @@ export function Visits({ visits, palette, filters }: { visits: Visit[]; palette:
                       {v.reasons.length > 0 && (
                         <div className="mt-1 font-mono text-[11px] text-ink-3">{v.reasons.join(", ")}</div>
                       )}
+                      <div
+                        className="mt-1 text-[11px] text-ink-3"
+                        title="Whether the page's scripts ran: the tracker reported the view, or the page preloaded the pages it links to. Plain page downloads by bots do neither."
+                      >
+                        {v.scriptViews > 0 || v.background > 0 ? "Scripts ran" : "No scripts ran"}
+                      </div>
                     </td>
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-2">
